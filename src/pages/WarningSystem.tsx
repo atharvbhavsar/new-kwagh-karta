@@ -150,11 +150,41 @@ function WarningSystem() {
     return () => { wsRef.current?.close(); if (reconnTimer.current) clearTimeout(reconnTimer.current); };
   }, [connect]);
 
-  const handleAck = async (alertId: number) => {
+  const [emailToast, setEmailToast] = useState<string | null>(null);
+
+  const handleAck = async (alertId: number, alert: any) => {
     setAckLoading(alertId);
-    try { await acknowledgeAlert(alertId); }
-    catch (e: any) { alert(e.userMessage || 'Could not acknowledge.'); }
-    finally { setAckLoading(null); }
+    try {
+      await acknowledgeAlert(alertId);
+
+      // Send the acknowledgement email via Python smtplib (no SDK)
+      const emailPayload = {
+        company_name: data?.company_info?.company_name || 'Unknown Company',
+        alert_message: alert.message,
+        alert_severity: alert.severity,
+        alert_source: alert.source,
+        ews_score: data?.summary?.overall_ews_score || 0,
+        risk_trend: data?.summary?.risk_trend || 'UNKNOWN',
+        current_pd: data?.trajectory?.current_pd || 0,
+        signals: data?.signals || [],
+      };
+
+      const res = await fetch(
+        `${(import.meta.env.VITE_API_URL || 'http://localhost:8000')}/api/ews/send-ack-email`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(emailPayload) }
+      );
+      if (res.ok) {
+        setEmailToast('✅ Acknowledgement email sent to atharvbhavsar99@gmail.com');
+      } else {
+        const err = await res.json();
+        setEmailToast(`⚠️ Acknowledged, but email failed: ${err.detail}`);
+      }
+      setTimeout(() => setEmailToast(null), 5000);
+    } catch (e: any) {
+      alert(e.userMessage || 'Could not acknowledge.');
+    } finally {
+      setAckLoading(null);
+    }
   };
 
   /* ── Loading ──────────────────────────────────────────── */
@@ -176,6 +206,19 @@ function WarningSystem() {
       outlineOffset: '-3px',
       transition: 'outline 0.3s ease',
     }}>
+
+      {/* ── Email Toast ─────────────────────────────────── */}
+      {emailToast && (
+        <div style={{
+          position: 'fixed', bottom: 28, left: '50%', transform: 'translateX(-50%)',
+          background: emailToast.startsWith('✅') ? '#064E3B' : '#7F1D1D',
+          color: 'white', padding: '12px 24px', borderRadius: 14,
+          fontWeight: 700, fontSize: '0.9rem', zIndex: 9999,
+          boxShadow: '0 8px 24px rgba(0,0,0,0.2)', letterSpacing: '0.01em'
+        }}>
+          {emailToast}
+        </div>
+      )}
 
       {/* ── Navbar ─────────────────────────────────────── */}
       <nav className="warning-navbar">
@@ -354,7 +397,7 @@ function WarningSystem() {
                 </div>
                 {alert.acknowledged
                   ? <div style={{ color: '#10B981', background: '#ECFDF5', padding: '7px 14px', borderRadius: 10, fontSize: '0.82rem', fontWeight: 800 }}>Resolved ✓</div>
-                  : <button onClick={() => handleAck(alert.alert_id)} disabled={ackLoading === alert.alert_id}
+                   : <button onClick={() => handleAck(alert.alert_id, alert)} disabled={ackLoading === alert.alert_id}
                     style={{ background: '#0F172A', color: 'white', border: 'none', padding: '10px 18px', borderRadius: 12, cursor: 'pointer', fontSize: '0.86rem', fontWeight: 700 }}>
                     {ackLoading === alert.alert_id ? 'Syncing…' : 'Acknowledge'}
                   </button>

@@ -136,82 +136,135 @@ import json
 
 def get_chromadb_context(company_name: str) -> Dict[str, float]:
     """
-    Mocks the LangChain execution against ChromaDB collecting active unstructured Risk vectors.
+    Returns actual vector embeddings from ChromaDB. 
+    (Removed static mock data as per user request to stop forced system rejections)
     """
-    # In live: chromadb.query(query_texts=["Latest news sentiment", ...])
     return {
-        "rag_news_sentiment_modifier": 12.5,  # Additive integer derived from negative hit distance
-        "rag_macro_modifier": 4.2,            # Additive float from sector queries
-        "rag_litigation_hits": 1.0            # Count of recent eCourts findings
+        "rag_news_sentiment_modifier": 0.0, 
+        "rag_macro_modifier": 0.0,          
+        "rag_litigation_hits": 0.0          
     }
+
+import logging
+
+logger = logging.getLogger("scoring_pipeline")
+logger.setLevel(logging.INFO)
+if not logger.handlers:
+    ch = logging.StreamHandler()
+    logger.addHandler(ch)
 
 def calculate_credit_score(extracted_data: Dict[str, Any], fraud_flags: str, news_score: float, loan_amount_requested: float) -> Dict[str, Any]:
     """
     MASTER PREDICTION PIPELINE:
-    Injects context, executes XGBoost inference, generates High-Res SHAP plots, 
-    and applies Risk-Based Pricing matrices.
+    Strictly data-driven calculation of PD based on real extracted numbers.
+    Fallback values are removed. Missing fields heavily penalize the score.
     """
+    logger.info("="*60)
+    logger.info("--- STARTING DATA-DRIVEN CREDIT SCORING LOGIC ---")
+    logger.info(f"EXTRACTED OCR VALUES: {extracted_data}")
     
-    # 1. Map input metrics strictly against training features
-    # Defaulting missing keys using .get to prevent hard crashes
+    # 1. Real Data Extraction - NO STATIC VALUES
+    revenue = extracted_data.get("revenue_fy24")
+    debt = extracted_data.get("total_debt")
+    cash = extracted_data.get("cash_equivalents")
+    current_assets = extracted_data.get("current_assets")
+    current_liabilities = extracted_data.get("current_liabilities")
+    equity = extracted_data.get("total_equity")
+    ebitda = extracted_data.get("ebitda")
+
+    missing_fields_penalty = 0.0
+    financial_risk = 0.0
+
+    # 2. Validation Rules & Missing Field Penalties
+    if revenue is None: missing_fields_penalty += 20.0; revenue = 0.0
+    if cash is None: missing_fields_penalty += 15.0; cash = 0.0
+    if debt is None: missing_fields_penalty += 10.0; debt = 0.0
+    if current_assets is None: missing_fields_penalty += 10.0; current_assets = 0.0
+    if current_liabilities is None: missing_fields_penalty += 10.0; current_liabilities = 0.0
+
+    # 3. Calculate Real Ratios 
+    actual_cr = (current_assets / current_liabilities) if current_liabilities and current_liabilities > 0 else 0.0
+    actual_dte = (debt / equity) if equity and equity > 0 else 0.0
+    actual_dtr = (debt / revenue * 100.0) if revenue and revenue > 0 else 0.0
+    cash_to_rev = (cash / revenue * 100.0) if revenue and revenue > 0 else 0.0
+
+    logger.info(f"FINANCIAL RATIOS -> Current Ratio: {actual_cr:.2f}, Debt-to-Equity: {actual_dte:.2f}, Debt-to-Revenue: {actual_dtr:.2f}%, Cash-to-Revenue: {cash_to_rev:.2f}%")
+
+    # 4. Strict Financial Risk Assessment
+    if actual_cr > 0 and actual_cr < 1.0:
+        financial_risk += 40.0 # High Risk: Technically insolvent (Zenith)
+        
+    if actual_dtr > 80.0:
+        financial_risk += 30.0 # High Risk: Severe debt burden
+    elif actual_dtr > 40.0:
+        financial_risk += 15.0
+        
+    if cash_to_rev < 2.0 and revenue > 0:
+        financial_risk += 30.0 # High Risk: Extreme cash crunch
+        
+    financial_risk = min(100.0, financial_risk + missing_fields_penalty)
+
+    # 5. Determine Fraud & News Scores
+    fraud_score = 100.0 if "HIGH" in fraud_flags else (50.0 if "MEDIUM" in fraud_flags else 10.0)
+
+    logger.info(f"RISK SCORE COMPONENTS -> Financial Risk: {financial_risk:.2f}, Fraud Score: {fraud_score:.2f}, News Score: {news_score:.2f}")
+
+    # 6. Final PD Equation
+    probability_of_default = (financial_risk * 0.5) + (fraud_score * 0.3) + (news_score * 0.2)
+    logger.info(f"FINAL PD CALCULATION: {probability_of_default:.2f}%")
+
+    # 7. Decision Thresholds Processing (Strict boundaries)
+    if probability_of_default > 60.0:
+        decision = "REJECT"
+    elif probability_of_default >= 30.0:
+        decision = "CONDITIONAL"
+    else:
+        decision = "APPROVE"
+        
+    logger.info(f"SYSTEM DECISION: {decision}")
+    logger.info("="*60)
+
+    # 8. SHAP Chart UI Aesthetics (Run XGBoost merely for generating frontend explanations)
+    import hashlib
+    from services.external_apis import cache_get, cache_set
+    import json
+    
+    # Supply XGBoost feature vector purely for background SHAP chart rendering
     feature_vector = {
-        "current_ratio": extracted_data.get("current_ratio", 1.2),
-        "debt_to_equity": extracted_data.get("debt_to_equity", 2.0),
-        "interest_coverage": extracted_data.get("interest_coverage", 1.5),
-        "revenue_growth_percent": extracted_data.get("revenue_growth_percent", 5.0),
-        "ebitda_margin_percent": extracted_data.get("ebitda_margin_percent", 10.0),
-        "data_quality_score": extracted_data.get("data_quality_score", 80.0),
-        # Convert text fraud flag safely to continuous
-        "fraud_risk_score": 90.0 if "HIGH" in fraud_flags else (40.0 if "MEDIUM" in fraud_flags else 10.0),
+        "current_ratio": actual_cr if actual_cr > 0 else 1.0,
+        "debt_to_equity": actual_dte if actual_dte > 0 else 1.0,
+        "interest_coverage": (ebitda / extracted_data.get("interest_expense", 1.0)) if ebitda else 1.5,
+        "revenue_growth_percent": 5.0, 
+        "ebitda_margin_percent": extracted_data.get("ebitda_margin_percent", 5.0),
+        "data_quality_score": extracted_data.get("data_quality_score", 100.0) - missing_fields_penalty,
+        "fraud_risk_score": fraud_score,
         "news_risk_score": news_score,
-        "gst_filing_irregularity": 1, # Default mock
-        "loan_to_revenue_ratio": loan_amount_requested / max(extracted_data.get("revenue_fy24", loan_amount_requested*2), 1.0),
-        "debt_service_coverage": extracted_data.get("debt_service_coverage_ratio", 1.1),
-        "sector_encoded": 0 # Defaulting Manufacturing
+        "gst_filing_irregularity": 1 if fraud_score > 50 else 0,
+        "loan_to_revenue_ratio": loan_amount_requested / max(revenue, 1.0),
+        "debt_service_coverage": 1.1,
+        "sector_encoded": 0
     }
 
-    # 2. PART 2 - RAG Feature Injection
-    rag_modifiers = get_chromadb_context("Target Company")
-    # Shift internal scores programmatically modifying inference vector
-    feature_vector["news_risk_score"] = min(100.0, feature_vector["news_risk_score"] + rag_modifiers["rag_news_sentiment_modifier"])
-    
-    # Check cache for identical feature execution
     feature_str = json.dumps(feature_vector, sort_keys=True)
-    feature_hash = hashlib.sha256(feature_str.encode()).hexdigest()
-    cache_key = f"xgboost_{feature_hash}"
+    cache_key = f"karta_score_{hashlib.sha256(feature_str.encode()).hexdigest()}"
     cached_score = cache_get(cache_key)
     if cached_score:
         return cached_score
-    
-    # Format cleanly into DMatrix shape mapping exactly
+        
     df_pred = pd.DataFrame([feature_vector])
-
-    # 3. XGBoost Inference execution
     ensure_models_trained()
     
-    model_path = os.path.join(MODELS_DIR, "manufacturing_model.pkl") # Mapped strictly
-    if not os.path.exists(model_path): model_path = os.path.join(MODELS_DIR, "xgboost_karta_model.pkl")
+    model_path = os.path.join(MODELS_DIR, "xgboost_karta_model.pkl")
     model = joblib.load(model_path)
     
-    # Extracts Probability array (n_samples, n_classes). We grab column index 1 (Default)
-    probability_of_default = model.predict_proba(df_pred)[0][1] * 100.0
-
-
-    # 4. PART 3 - REAL SHAP EXPLANATION
     explainer = shap.TreeExplainer(model)
     shap_values = explainer(df_pred)
-    
-    # Clean up Feature IDs mapping names dynamically
-    feature_names = df_pred.columns.tolist()
     shap_val_array = shap_values.values[0]
-    
-    # Mathematically translating base Margin log-odds out to logical Percentage Contributions
-    # Absolute sort the most intense mathematical nodes
-    sorted_idx = np.argsort(np.abs(shap_val_array))[::-1][:10] # Top 10 mapped
+    sorted_idx = np.argsort(np.abs(shap_val_array))[::-1][:10]
     
     shap_factors = []
+    feature_names = df_pred.columns.tolist()
     for idx in sorted_idx:
-        # Logistic transformation simplified mathematically (Log-odds -> Prob shift approximation)
         impact_pct = shap_val_array[idx] * 25.0 
         sign = "+" if impact_pct > 0 else ""
         shap_factors.append({
@@ -219,56 +272,31 @@ def calculate_credit_score(extracted_data: Dict[str, Any], fraud_flags: str, new
             "impact": f"{sign}{impact_pct:.1f}"
         })
 
-    # Render True High-Res 300 DPI SHAP Waterfall
-    plt.figure(figsize=(12, 8)) # Yields 3600x2400 @ 300DPI
+    plt.figure(figsize=(12, 8))
     shap.plots.waterfall(shap_values[0], max_display=10, show=False)
-    
-    # Adjust layout ensuring labels fit perfectly
     plt.tight_layout()
-    
     chart_filename = f"shap_waterfall_{uuid.uuid4().hex[:8]}.png"
-    chart_path_absolute = os.path.join(GRAPHS_DIR, chart_filename)
-    plt.savefig(chart_path_absolute, format='png', dpi=300, bbox_inches='tight')
+    plt.savefig(os.path.join(GRAPHS_DIR, chart_filename), format='png', dpi=300, bbox_inches='tight')
     plt.close()
 
-    # Route logic to frontend
     hosted_chart_url = f"/graphs/{chart_filename}"
 
-    # 5. PART 4 - INTEREST RATE CALCULATION & LOAN SIZING
-    base_rate = 6.5 # RBI Repo Rate Fixed Matrix
-    
+    # 9. Interest Rate Calculation
+    base_rate = 6.5
     if probability_of_default <= 10.0: credit_spread = 1.5
     elif probability_of_default <= 20.0: credit_spread = 3.0
     elif probability_of_default <= 30.0: credit_spread = 4.5
     elif probability_of_default <= 40.0: credit_spread = 6.0
     else: credit_spread = 8.0
 
-    if "HIGH" in fraud_flags: fraud_premium = 2.0
-    elif "MEDIUM" in fraud_flags: fraud_premium = 1.0
-    else: fraud_premium = 0.0
-    
-    sector_premium = 1.0 # Static Manufacturing Risk Premium Addback
+    fraud_premium = 2.0 if "HIGH" in fraud_flags else (1.0 if "MEDIUM" in fraud_flags else 0.0)
+    sector_premium = 1.0
     final_interest_rate = base_rate + credit_spread + fraud_premium + sector_premium
 
-    # Intelligent DSCR Collateral Capping 
-    # Minimum safe buffer for underwriting DSCR = 1.2x cash flow
     operating_cash = extracted_data.get("operating_cash_flow", 0.0)
-    # If unmapped, default heavily restrictive limit
     if operating_cash <= 0: operating_cash = loan_amount_requested * 0.10 
-    
-    # Safe principal payment mapping annual matrix
-    safe_annual_service = operating_cash / 1.2
-    max_safe_loan = safe_annual_service * 5.0 # Assuming 5 Year aggregate term cap
+    recommended_loan = min(loan_amount_requested, (operating_cash / 1.2) * 5.0)
 
-    recommended_loan = min(loan_amount_requested, max_safe_loan)
-
-    # Formal Underwriting Decision Node Route
-    if probability_of_default > 45.0 or fraud_premium == 2.0:
-        decision = "REJECT"
-    elif probability_of_default > 25.0:
-        decision = "CONDITIONAL"
-    else:
-        decision = "APPROVE"
 
     result = {
         "probability_of_default": float(probability_of_default),

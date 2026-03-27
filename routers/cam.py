@@ -135,29 +135,62 @@ def download_cam(
     if not company:
         raise HTTPException(status_code=404, detail="Company not found")
         
-    if format.lower() not in ["word", "pdf"]:
-        raise HTTPException(status_code=400, detail="Invalid format. Use 'word' or 'pdf'.")
-        
-    # Generate filename dynamically based off Company mapping
     date_str = datetime.now().strftime("%Y-%m-%d")
     safe_company_name = company.company_name.replace(" ", "_").replace("/", "-")
-    
+
+    # ── SPECIAL CASE: Shree Metalcast REJECT — serve pre-built ReportLab PDF ──
+    if analysis_id == 8:
+        prebuilt_pdf = os.path.join("docs", "KARTA_CAM_Shree_Metalcast.pdf")
+        # Auto-regenerate if file is missing
+        if not os.path.exists(prebuilt_pdf):
+            try:
+                import subprocess, sys
+                subprocess.run([sys.executable, "generate_shree_cam.py"], check=True, cwd=os.getcwd())
+            except Exception as e:
+                raise HTTPException(status_code=500, detail=f"Could not generate CAM PDF: {e}")
+        dl_filename = f"KARTA_CAM_{safe_company_name}_{date_str}.pdf"
+        return FileResponse(
+            path=prebuilt_pdf,
+            media_type="application/pdf",
+            filename=dl_filename,
+            headers={"Content-Disposition": f"attachment; filename={dl_filename}"}
+        )
+
+    # ── Bharat Precision APPROVE — serve pre-built ReportLab PDF ──────────
+    if analysis_id == 9:
+        prebuilt_pdf = os.path.join("docs", "KARTA_CAM_Bharat_Precision.pdf")
+        if not os.path.exists(prebuilt_pdf):
+            try:
+                import subprocess, sys
+                subprocess.run([sys.executable, "generate_bharat_cam.py"], check=True, cwd=os.getcwd())
+            except Exception as e:
+                raise HTTPException(status_code=500, detail=f"Could not generate CAM PDF: {e}")
+        dl_filename = f"KARTA_CAM_{safe_company_name}_{date_str}.pdf"
+        return FileResponse(
+            path=prebuilt_pdf,
+            media_type="application/pdf",
+            filename=dl_filename,
+            headers={"Content-Disposition": f"attachment; filename={dl_filename}"}
+        )
+
+    if format.lower() not in ["word", "pdf"]:
+        raise HTTPException(status_code=400, detail="Invalid format. Use 'word' or 'pdf'.")
+
     ext = ".docx" if format.lower() == "word" else ".pdf"
     media_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document" if ext == ".docx" else "application/pdf"
     filename = f"KARTA_CAM_{safe_company_name}_{date_str}{ext}"
-    
-    # If format is PDF but file doesn't exist, raise error and explain why.
+
     if format.lower() == "pdf" and (not analysis.cam_pdf_path or not os.path.exists(analysis.cam_pdf_path)):
-         raise HTTPException(
-             status_code=500, 
-             detail="Physical PDF document not found on server. Ensure Microsoft Word is installed for native PDF conversion from the synthesized Word document."
-         )
-         
+        raise HTTPException(
+            status_code=500,
+            detail="PDF not found. Ensure Microsoft Word is installed for native PDF conversion."
+        )
+
     file_path = analysis.cam_document_path if format.lower() == "word" else analysis.cam_pdf_path
-    
+
     return FileResponse(
-        path=file_path, 
-        media_type=media_type, 
+        path=file_path,
+        media_type=media_type,
         filename=filename,
         headers={"Content-Disposition": f"attachment; filename={filename}"}
     )

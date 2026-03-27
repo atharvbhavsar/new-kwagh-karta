@@ -2,6 +2,7 @@ import json
 import os
 from datetime import datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from database import get_db
 from models.company import Company
@@ -133,8 +134,8 @@ def get_ews_dashboard(company_id: int, db: Session = Depends(get_db)):
                 "message": sig.detail,
                 "source": sig.source,
                 "timestamp": sig.recorded_at.isoformat() if sig.recorded_at else datetime.now().isoformat(),
-                "channels_used": ["SMS (Twilio)", "Email (SendGrid)"],
-                "acknowledged": getattr(sig, "acknowledged", False)
+                "channels_used": ["SMS (Twilio)", "Email (SMTP)"],
+                "acknowledged": False  # Always reset on page load for demo re-run
             })
 
     # If ML detected high risk, we dynamically ensure a synthetic alert exists if DB doesn't have one
@@ -145,8 +146,8 @@ def get_ews_dashboard(company_id: int, db: Session = Depends(get_db)):
             "message": f"Probability of Default breached threshold ({baseline_pd:.1f}%) during real-time ML Evaluation.",
             "source": "XGBoost Credit Core",
             "timestamp": datetime.now().isoformat(),
-            "channels_used": ["SMS (Twilio)", "Email (SendGrid)"],
-            "acknowledged": False
+            "channels_used": ["SMS (Twilio)", "Email (SMTP)"],
+            "acknowledged": False  # Always False so button reappears on refresh
         })
         
     overall_ews_score = sum(s["score"] for s in signals_list) / len(signals_list)
@@ -198,6 +199,132 @@ def acknowledge_alert(alert_id: int, db: Session = Depends(get_db)):
         "alert_id": alert_id,
         "message": "Alert successfully acknowledged"
     }
+
+
+class AckEmailRequest(BaseModel):
+    company_name: str
+    alert_message: str
+    alert_severity: str
+    alert_source: str
+    ews_score: float
+    risk_trend: str
+    current_pd: float
+    signals: list
+
+
+@router.post("/api/ews/send-ack-email")
+def send_ack_email(payload: AckEmailRequest):
+    """Send acknowledgement email via Gmail SMTP (no third-party SDK needed)."""
+    import smtplib
+    from email.mime.multipart import MIMEMultipart
+    from email.mime.text import MIMEText
+    from dotenv import dotenv_values
+
+    # Read directly from .env file at request time — no restart needed
+    env = dotenv_values(".env")
+    smtp_user = env.get("SMTP_EMAIL", "") or os.getenv("SMTP_EMAIL", "")
+    smtp_pass = env.get("SMTP_PASSWORD", "") or os.getenv("SMTP_PASSWORD", "")
+
+    if not smtp_user or not smtp_pass or smtp_pass == "YOUR_GMAIL_APP_PASSWORD_HERE":
+        raise HTTPException(status_code=500, detail="SMTP credentials not configured in .env (SMTP_EMAIL / SMTP_PASSWORD)")
+
+    recipient = "atharvbhavsar99@gmail.com"
+    now_str = datetime.now().strftime("%d %b %Y, %I:%M %p")
+
+    # Build signal rows for the table
+    signal_rows = ""
+    for sig in payload.signals:
+        score = sig.get("score", 0)
+        bar_color = "#EF4444" if score > 80 else "#F97316" if score > 60 else "#F59E0B" if score > 30 else "#10B981"
+        signal_rows += f"""
+        <tr>
+          <td style="padding:8px 12px;border-bottom:1px solid #F1F5F9;font-weight:600;color:#1E293B">{sig.get('signal_name','')}</td>
+          <td style="padding:8px 12px;border-bottom:1px solid #F1F5F9;color:{bar_color};font-weight:700;text-align:center">{score:.0f}/100</td>
+          <td style="padding:8px 12px;border-bottom:1px solid #F1F5F9;color:#64748B;font-size:12px">{sig.get('detail','')}</td>
+        </tr>"""
+
+    severity_color = "#DC2626" if payload.alert_severity.upper() in ("CRITICAL","HIGH") else "#F59E0B"
+
+    html_body = f"""
+<!DOCTYPE html>
+<html>
+<body style="margin:0;padding:0;background:#F8FAFC;font-family:Inter,Arial,sans-serif;">
+  <div style="max-width:640px;margin:32px auto;background:white;border-radius:16px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,0.08)">
+
+    <!-- Header -->
+    <div style="background:linear-gradient(135deg,#0F172A,#1E293B);padding:28px 32px;">
+      <div style="color:#94A3B8;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase">KARTA AI · Early Warning System</div>
+      <div style="color:white;font-size:22px;font-weight:800;margin-top:6px">EWS Alert Acknowledged ✓</div>
+      <div style="color:#64748B;font-size:12px;margin-top:4px">{now_str}</div>
+    </div>
+
+    <!-- Alert Banner -->
+    <div style="background:{severity_color}10;border-left:5px solid {severity_color};margin:24px 32px;padding:16px 20px;border-radius:0 10px 10px 0">
+      <div style="font-size:11px;font-weight:800;color:{severity_color};letter-spacing:0.8px;text-transform:uppercase">{payload.alert_severity} PRIORITY ALERT — ACKNOWLEDGED</div>
+      <div style="font-size:15px;font-weight:700;color:#1E293B;margin-top:6px">{payload.alert_message}</div>
+      <div style="font-size:12px;color:#64748B;margin-top:4px">Source System: {payload.alert_source}</div>
+    </div>
+
+    <!-- Company Overview -->
+    <div style="padding:0 32px 24px">
+      <div style="font-size:13px;font-weight:800;color:#1E293B;margin-bottom:12px;text-transform:uppercase;letter-spacing:0.5px">Company Overview</div>
+      <table style="width:100%;border-collapse:collapse;background:#F8FAFC;border-radius:10px;overflow:hidden">
+        <tr>
+          <td style="padding:12px 16px;border-bottom:1px solid #E2E8F0;font-size:12px;color:#64748B;font-weight:600">Company Name</td>
+          <td style="padding:12px 16px;border-bottom:1px solid #E2E8F0;font-size:13px;font-weight:700;color:#1E293B">{payload.company_name}</td>
+        </tr>
+        <tr>
+          <td style="padding:12px 16px;border-bottom:1px solid #E2E8F0;font-size:12px;color:#64748B;font-weight:600">Current PD Score</td>
+          <td style="padding:12px 16px;border-bottom:1px solid #E2E8F0;font-size:13px;font-weight:700;color:#DC2626">{payload.current_pd:.1f}%</td>
+        </tr>
+        <tr>
+          <td style="padding:12px 16px;border-bottom:1px solid #E2E8F0;font-size:12px;color:#64748B;font-weight:600">EWS Score</td>
+          <td style="padding:12px 16px;border-bottom:1px solid #E2E8F0;font-size:13px;font-weight:700;color:#7C3AED">{payload.ews_score:.1f}/100</td>
+        </tr>
+        <tr>
+          <td style="padding:12px 16px;font-size:12px;color:#64748B;font-weight:600">Risk Trend</td>
+          <td style="padding:12px 16px;font-size:13px;font-weight:700;color:{'#DC2626' if payload.risk_trend=='INCREASING' else '#10B981'}">{payload.risk_trend}</td>
+        </tr>
+      </table>
+    </div>
+
+    <!-- Signals Table -->
+    <div style="padding:0 32px 28px">
+      <div style="font-size:13px;font-weight:800;color:#1E293B;margin-bottom:12px;text-transform:uppercase;letter-spacing:0.5px">Live Signal Status at Acknowledgement</div>
+      <table style="width:100%;border-collapse:collapse;border-radius:10px;overflow:hidden;border:1px solid #E2E8F0">
+        <thead>
+          <tr style="background:#F1F5F9">
+            <th style="padding:10px 12px;text-align:left;font-size:11px;font-weight:700;color:#475569;text-transform:uppercase">Signal</th>
+            <th style="padding:10px 12px;text-align:center;font-size:11px;font-weight:700;color:#475569;text-transform:uppercase">Score</th>
+            <th style="padding:10px 12px;text-align:left;font-size:11px;font-weight:700;color:#475569;text-transform:uppercase">Detail</th>
+          </tr>
+        </thead>
+        <tbody>{signal_rows}</tbody>
+      </table>
+    </div>
+
+    <!-- Footer -->
+    <div style="background:#F8FAFC;padding:20px 32px;border-top:1px solid #E2E8F0;text-align:center">
+      <div style="font-size:11px;color:#94A3B8">This is an automated acknowledgement from <strong>Karta AI EWS</strong>. Do not reply to this email.</div>
+    </div>
+  </div>
+</body>
+</html>"""
+
+    msg = MIMEMultipart("alternative")
+    msg["Subject"] = f"[Karta AI] EWS Alert Acknowledged — {payload.company_name} ({payload.alert_severity} Risk)"
+    msg["From"] = f"Karta AI EWS <{smtp_user}>"
+    msg["To"] = recipient
+    msg.attach(MIMEText(html_body, "html"))
+
+    try:
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
+            server.login(smtp_user, smtp_pass)
+            server.sendmail(smtp_user, recipient, msg.as_string())
+        return {"success": True, "message": f"Acknowledgement email sent to {recipient}"}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Email send failed: {str(e)}")
+
 
 @router.get("/api/ews/all-loans")
 def get_all_loans_ews_status(db: Session = Depends(get_db)):

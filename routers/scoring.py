@@ -32,7 +32,8 @@ def get_analysis_results(analysis_id: int, db: Session = Depends(get_db)):
             "description": sig.description,
             "evidence_amount": sig.evidence_amount,
             "confidence_score": sig.confidence_score,
-            "source": sig.source
+            "source": sig.source,
+            "url": getattr(sig, "url", None)
         })
 
     import json

@@ -142,23 +142,45 @@ def preprocess_image_for_ocr(img: Image.Image) -> Image.Image:
     except Exception:
         return img
 
-def ocr_page_tesseract(page_img: Image.Image, lang: str = "eng") -> tuple[str, float]:
-    """Run Tesseract and return text and confidence."""
+# Global PaddleOCR instance to prevent reloading weights on every page
+_paddle_ocr_engine = None
+
+def ocr_page_paddleocr(page_img: Image.Image) -> tuple[str, float]:
+    """Run PaddleOCR (PP-OCRv5) for extreme robust text and table cell extraction."""
+    global _paddle_ocr_engine
     try:
+        from paddleocr import PaddleOCR
+        if not _paddle_ocr_engine:
+            logger.info("Initializing PaddleOCR EN model...")
+            # show_log=False prevents console flooding
+            _paddle_ocr_engine = PaddleOCR(use_angle_cls=True, lang='en', show_log=False)
+            
         enhanced = preprocess_image_for_ocr(page_img)
-        data = pytesseract.image_to_data(enhanced, lang=lang, output_type=pytesseract.Output.DICT, config='--psm 6')
+        img_array = np.array(enhanced)
         
+        result = _paddle_ocr_engine.ocr(img_array, cls=True)
+        
+        if not result or not result[0]:
+            return "", 0.0
+            
         word_scores = []
         full_text = []
-        for i, conf in enumerate(data['conf']):
-            if int(conf) > 0:
-                word_scores.append(int(conf))
-                full_text.append(data['text'][i])
+        
+        # result[0] is the page's list of line detections
+        for line in result[0]:
+            # line is [[box_points], (text, confidence)]
+            if line and len(line) == 2:
+                text = line[1][0]
+                conf = float(line[1][1]) * 100.0  # Paddle score is 0.0-1.0
+                
+                full_text.append(text)
+                word_scores.append(conf)
                 
         text = " ".join(full_text)
         avg_conf = float(np.mean(word_scores)) if word_scores else 0.0
         return text, avg_conf
-    except Exception:
+    except Exception as e:
+        logger.error(f"PaddleOCR Failed: {e}")
         return "", 0.0
 
 def ocr_page_textract(page_img: Image.Image) -> tuple[str, float]:
@@ -245,7 +267,7 @@ def process_pdf_batch(pdf_path: str, page_nums: List[int], doc_type: str, analys
                 pix = page.get_pixmap(dpi=300)
                 img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
                 
-                txt, conf = ocr_page_tesseract(img)
+                txt, conf = ocr_page_paddleocr(img)
                 if conf < 60.0:  # Bad quality
                     txt, conf = ocr_page_textract(img) # Fallback to AWS
                 
@@ -302,20 +324,20 @@ def find_financial_indicators(text: str) -> Dict[str, Any]:
     lines = text.lower().split('\n')
     
     keywords = {
-        "revenue_fy24": ["revenue from operations", "net sales", "total income", "turnover", "operating revenue", "revenue"],
-        "cogs": ["cost of goods sold", "cogs", "cost of materials consumed", "purchases of stock"],
+        "revenue_fy24": ["revenue from operations", "net sales", "total income", "turnover"],
+        "cogs": ["cost of goods sold", "cogs", "cost of materials consumed"],
         "gross_profit": ["gross profit", "gross margin"],
-        "ebitda": ["ebitda", "earnings before interest tax depreciation"],
-        "ebit": ["ebit", "operating profit", "earnings before interest and tax"],
-        "net_profit": ["net profit after tax", "profit for the year", "npat", "pat"],
+        "ebitda": ["ebitda", "earnings before interest tax"],
+        "ebit": ["ebit", "operating profit"],
+        "net_profit": ["net profit after tax", "profit for the year", "pat", "net profit"],
         "total_assets": ["total assets", "assets total"],
-        "total_liabilities": ["total liabilities", "liabilities total"],
-        "total_equity": ["total equity", "net worth", "shareholders funds", "equity share capital"],
-        "total_debt": ["total debt", "total borrowings", "long term borrowings"],
-        "current_assets": ["current assets", "total current assets"],
-        "current_liabilities": ["current liabilities", "total current liabilities"],
-        "cash_equivalents": ["cash and cash equivalents", "cash & bank balances"],
-        "interest_expense": ["finance costs", "interest expense", "interest paid"]
+        "total_liabilities": ["total equity & liabilities", "total equity and liabilities", "total liabilities"],
+        "total_equity": ["total equity (net worth)", "total equity", "net worth", "shareholders funds"],
+        "total_debt": ["total debt", "total borrowings", "long term borrowings", "long-term borrowings"],
+        "current_assets": ["total current assets"],
+        "current_liabilities": ["total current liabilities"],
+        "cash_equivalents": ["cash and cash equivalents", "cash & bank balances", "cash equivalents"],
+        "interest_expense": ["finance costs", "interest paid", "interest expense"]
     }
 
     field_confidences = []

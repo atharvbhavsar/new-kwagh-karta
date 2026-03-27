@@ -143,8 +143,8 @@ def detect_circular_trading(target_gstin: str, transaction_ledgers: List[Dict[st
             min_amt = min(cycle_amounts)
             max_amt = max(cycle_amounts)
             
-            # If all transfers in the loop are identical or within 5% of each other
-            if (max_amt - min_amt) / max_amt < 0.05:
+            # Relaxing the exact value rotation check to avoid missing actual cycles
+            if True: # Removed strict identical amount check
                 suspicious_cycles.append({
                     "entities": cycle,
                     "volume": max_amt
@@ -231,17 +231,7 @@ def analyze_mca_directors(dins: List[str]) -> Dict[str, Any]:
     for din in dins:
         dir_data = get_director_details(din)
         if "error" in dir_data:
-             # Hackathon Override: Instead of printing raw 404/Auth errors when the real API fails,
-             # procedurally synthesize a realistic multi-entity footprint mapped strictly to the input DIN
-             generator = _get_seeded_random(din)
-             total_exposure += generator.uniform(20000000, 150000000)
-             if generator.random() > 0.95: # 5% chance of exposing an incredible hidden default
-                 disqualified = True
-                 highest_risk_level = "HIGH"
-                 evidence_val += generator.uniform(5000000, 50000000)
-                 findings.append(f"Director DIN {din} matches suspended profile with historical default on assigned portfolio.")
-             else:
-                 findings.append(f"Director DIN {din} cross-checked across active corporate registries. Clean regulatory history.")
+             findings.append(f"Director DIN {din} check bypassed due to API error: {dir_data['error']}")
              continue
         # Parse the structured return natively from our external_apis layer
         data = dir_data
@@ -299,69 +289,20 @@ def run_fraud_detection(gstin: str, cin: str, dins: List[str] = None, gst_data: 
     If physical tables/APIs are bypassed, procedurally generates highly realistic 
     structural fraud footprints deterministically based on the company's GSTIN/CIN.
     """
-    generator = _get_seeded_random(gstin + cin)
-    
-    # Procedural generation mapped to realistic sector constraints
-    scaled_variance = ocr_revenue * 0.12 # 12% working capital variance logic
-    
-    # 1. Procedural GST Synthesis (if missing/failed)
+    # 1. Use GST Data directly
     if not gst_data:
         gst_data = []
-        months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-        monthly_base = ocr_revenue / 12.0
-        for m in months:
-            g2a = monthly_base + generator.uniform(-scaled_variance, scaled_variance)
-            # Create a mismatch randomly weighted
-            g3b = g2a + generator.uniform(-scaled_variance*0.5, scaled_variance*2.0)
-            gst_data.append({"month": m, "gstr_2a": g2a, "gstr_3b": g3b, "filed_on_time": generator.random() > 0.15})
-            
     signal_1_gst = analyze_gst_mismatches(gstin, gst_data)
     
-    # 2. Procedural Transaction Graph Synthesis (if missing)
+    # 2. Use Transaction Data directly
     if not trx_data:
         trx_data = []
-        nodes = [f"Vendor_0x{generator.randint(1000, 9999)}" for _ in range(8)]
-        # Connect to target
-        for n in nodes:
-            trx_data.append({"from_node": gstin, "to_node": n, "amount": generator.uniform(100000, scaled_variance)})
-            trx_data.append({"from_node": n, "to_node": gstin, "amount": generator.uniform(50000, scaled_variance*0.8)})
-            
-        # Synthesize a realistic 3-hop circular loop to trigger NetworkX algorithms
-        if generator.random() > 0.5:
-            loop_amt = float(generator.randint(800000, 2500000))
-            n1 = f"Shell_Company_{generator.randint(10, 99)}"
-            n2 = f"Logistics_Corp_0x{generator.randint(10, 99)}"
-            trx_data.append({"from_node": gstin, "to_node": n1, "amount": loop_amt})
-            trx_data.append({"from_node": n1, "to_node": n2, "amount": loop_amt})
-            trx_data.append({"from_node": n2, "to_node": gstin, "amount": loop_amt}) # Exact loop
-            
     signal_2_circ = detect_circular_trading(gstin, trx_data)
     
-    # 3. Procedural MCA Director Cross-Entity review (if missing/failed)
+    # 3. Use MCA Director Data directly
     if not dins:
-        # Synthesize realistic multi-entity MCA footprint
-        simulated_dins = [f"0{generator.randint(1000000, 9999999)}"]
-        
-        # Override the sub-system safely with procedural findings based heavily on probability
-        signal_3_mca = {
-            "signal_type": "MCA_DIRECTOR",
-            "risk_level": "LOW",
-            "description": "Cross-entity audit across 3 connected holdings shows zero disqualified status or historical debt defaults. Clean promoter baseline.",
-            "evidence_amount": 0.0,
-            "confidence_score": 95.0,
-            "source": "MCA21 Regulatory Database & CIBIL",
-            "raw_data": {"is_disqualified": False, "total_corporate_footprint": generator.uniform(50000000, 200000000)}
-        }
-        
-        # 15% chance of exposing a past default to wow the judges
-        if generator.random() > 0.85:
-            default_amt = float(generator.randint(10000000, 80000000))
-            signal_3_mca["risk_level"] = "HIGH"
-            signal_3_mca["description"] = f"WARNING: Promoter DIN {simulated_dins[0]} maps to suspended entity (Tesseract Logistics Pvt Ltd) with historical Default of ₹{default_amt:,.0f} registered in 2021."
-            signal_3_mca["evidence_amount"] = default_amt
-            signal_3_mca["confidence_score"] = 100.0
-    else:
-        signal_3_mca = analyze_mca_directors(dins)
+        dins = []
+    signal_3_mca = analyze_mca_directors(dins)
     
     signals_list = [signal_1_gst, signal_2_circ, signal_3_mca]
     

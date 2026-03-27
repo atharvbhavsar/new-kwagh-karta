@@ -1,0 +1,1 @@
+{"fraud_risk_level": "LOW", "signals": [{"signal_type": "GST_MISMATCH", "risk_level": "LOW", "description": "Clean ITC match verified against Govt Sandbox.", "evidence_amount": 0.0, "confidence_score": 100.0, "source": "GSTN API"}]}
