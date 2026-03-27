@@ -3,6 +3,8 @@ from models.company import Company
 from models.analysis import Analysis
 from models.fraud import FraudSignal
 from models.ews import EWSSignal
+from models.user import User
+import hashlib
 from datetime import datetime
 
 def reset_demo_data(db: Session):
@@ -24,6 +26,19 @@ def load_demo_data(db: Session):
     existing = db.query(Company).filter(Company.cin_number == "U28990MH2015PTC123456").first()
     if existing:
         return
+
+    # Create Default Root Admin
+    admin = User(
+        full_name="System Administrator",
+        email="sys_admin@nbfc.com",
+        employee_id="SYS_ADMIN",
+        department="Core IT",
+        role="admin",
+        status="approved",
+        hashed_password=hashlib.sha256("admin123".encode()).hexdigest(),
+        approved_at=datetime.utcnow()
+    )
+    db.add(admin)
 
     # Create Company Record
     company = Company(

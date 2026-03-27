@@ -1,0 +1,15 @@
+﻿
+> karta@0.0.0 build
+> tsc -b && vite build
+
+src/context/AuthContext.tsx(1,8): error TS6133: 'React' is declared but its value is never read.
+src/context/AuthContext.tsx(1,54): error TS1484: 'ReactNode' is a type and must be imported using a type-only import when 'verbatimModuleSyntax' is enabled.
+src/pages/AdminDashboard.tsx(4,42): error TS6133: 'Settings' is declared but its value is never read.
+src/pages/AdminDashboard.tsx(4,65): error TS6133: 'BarChart3' is declared but its value is never read.
+src/pages/AdminDashboard.tsx(4,97): error TS6133: 'ChevronRight' is declared but its value is never read.
+src/pages/AdminDashboard.tsx(4,111): error TS6133: 'SlidersHorizontal' is declared but its value is never read.
+src/pages/AdminDashboard.tsx(4,130): error TS6133: 'Activity' is declared but its value is never read.
+src/pages/AdminDashboard.tsx(9,9): error TS6133: 'navigate' is declared but its value is never read.
+src/pages/CamSuccess.tsx(1,20): error TS6133: 'useEffect' is declared but its value is never read.
+src/pages/CamSuccess.tsx(97,10): error TS6133: 'generating' is declared but its value is never read.
+src/pages/History.tsx(3,67): error TS6133: 'Home' is declared but its value is never read.
