@@ -10,9 +10,18 @@ function Layout() {
   }
 
   return (
-    <div style={{ display: 'flex', minHeight: '100vh', background: '#f8fafc' }}>
+    <div style={{
+      display: 'flex',
+      minHeight: '100vh',
+      background: '#F8FAFC',
+      fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+    }}>
       <Sidebar />
-      <main style={{ flex: 1, overflowY: 'auto' }}>
+      <main style={{
+        flex: 1,
+        overflowY: 'auto',
+        background: '#F8FAFC'
+      }}>
         <Outlet />
       </main>
     </div>

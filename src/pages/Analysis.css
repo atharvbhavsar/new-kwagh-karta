@@ -1,20 +1,20 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
 .analysis-running-page {
-  --primary: #1F3663;
-  --primary-hover: #16264A;
+  --primary: #1C335B;
+  --primary-hover: #162a4d;
   --text-dark: #0F172A;
   --text-gray: #475569;
   --text-light: #64748B;
   --text-lighter: #94A3B8;
-  --bg-color: #FAFAFA;
+  --bg-color: #F8FAFC;
   --card-bg: #FFFFFF;
-  --border-color: #E2E8F0;
-  
+  --border-color: #E5E7EB;
+
   --success-bg: #DCFCE7;
   --success-color: #16A34A;
-  --active-bg: #F1F5F9;
-  --active-color: #1F3663;
+  --active-bg: #EEF2FF;
+  --active-color: #1C335B;
   --pending-bg: #F1F5F9;
   --pending-color: #94A3B8;
 
@@ -22,7 +22,6 @@
   color: var(--text-dark);
   background-color: var(--bg-color);
   -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
   min-height: 100vh;
   display: flex;
   flex-direction: column;

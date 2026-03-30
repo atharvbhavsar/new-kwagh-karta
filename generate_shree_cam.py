@@ -12,7 +12,7 @@ from reportlab.platypus import (
 from reportlab.platypus.flowables import HRFlowable
 from reportlab.lib.colors import HexColor
 
-DATE   = "28 March 2026"   # Fixed demo date
+DATE   = datetime.now().strftime('%d %B %Y')   # Dynamic runtime date
 
 
 # ── COLOURS ────────────────────────────────────────────────────────────────

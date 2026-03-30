@@ -1,4 +1,5 @@
 import os
+from datetime import datetime
 from reportlab.lib.pagesizes import A4
 from reportlab.lib import colors
 from reportlab.lib.units import cm
@@ -8,7 +9,7 @@ from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, Tabl
 from reportlab.platypus.flowables import HRFlowable
 from reportlab.lib.colors import HexColor
 
-DATE   = "28 March 2026"
+DATE   = datetime.now().strftime('%d %B %Y')
 
 os.makedirs("docs", exist_ok=True)
 OUTPUT = os.path.join("docs", "KARTA_CAM_Bharat_Precision.pdf")

@@ -67,14 +67,14 @@ function AdminDashboard() {
       const res = await api.post('/api/auth/approve', { user_id: userId });
       setApprovedCreds(res.data);
       fetchUsers();
-    } catch(e) { console.error('Approval failed', e); }
+    } catch (e) { console.error('Approval failed', e); }
   };
 
   const handleReject = async (userId: number) => {
     try {
       await api.post('/api/auth/reject', { user_id: userId });
       fetchUsers();
-    } catch(e) { console.error('Rejection failed', e); }
+    } catch (e) { console.error('Rejection failed', e); }
   };
 
   const totalAnalyses = history.length;
@@ -100,20 +100,20 @@ function AdminDashboard() {
 
       {/* Credential Modal */}
       {approvedCreds && (
-        <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,0.5)', zIndex:1000, display:'flex', alignItems:'center', justifyContent:'center' }}>
-          <div style={{ background:'white', borderRadius:'16px', padding:'2rem', maxWidth:'420px', width:'90%', boxShadow:'0 20px 40px rgba(0,0,0,0.2)' }}>
-            <div style={{ display:'flex', alignItems:'center', gap:'0.75rem', marginBottom:'1rem' }}>
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div style={{ background: 'white', borderRadius: '16px', padding: '2rem', maxWidth: '420px', width: '90%', boxShadow: '0 20px 40px rgba(0,0,0,0.2)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1rem' }}>
               <CheckCircle2 size={28} color="#16A34A" />
-              <h3 style={{ fontWeight:700, fontSize:'1.1rem', color:'#0f172a' }}>User Approved!</h3>
+              <h3 style={{ fontWeight: 700, fontSize: '1.1rem', color: '#0f172a' }}>User Approved!</h3>
             </div>
-            <p style={{ fontSize:'0.85rem', color:'#475569', marginBottom:'1.25rem' }}>Share these credentials <strong>once</strong> with the user. The password is not stored in plain text.</p>
-            <div style={{ background:'#f8fafc', borderRadius:'8px', padding:'1rem', fontFamily:'monospace', fontSize:'0.9rem', lineHeight:'2' }}>
+            <p style={{ fontSize: '0.85rem', color: '#475569', marginBottom: '1.25rem' }}>Share these credentials <strong>once</strong> with the user. The password is not stored in plain text.</p>
+            <div style={{ background: '#f8fafc', borderRadius: '8px', padding: '1rem', fontFamily: 'monospace', fontSize: '0.9rem', lineHeight: '2' }}>
               <div><strong>Email:</strong> {approvedCreds.email}</div>
               <div><strong>Employee ID:</strong> {approvedCreds.employee_id}</div>
-              <div><strong>Password:</strong> <span style={{ color:'#DC2626', fontWeight:700 }}>{approvedCreds.password}</span></div>
+              <div><strong>Password:</strong> <span style={{ color: '#DC2626', fontWeight: 700 }}>{approvedCreds.password}</span></div>
               <div><strong>Role:</strong> {approvedCreds.role}</div>
             </div>
-            <button className="admin-btn-primary" style={{ marginTop:'1.5rem', width:'100%', justifyContent:'center' }} onClick={() => setApprovedCreds(null)}>Close & Clear Credentials</button>
+            <button className="admin-btn-primary" style={{ marginTop: '1.5rem', width: '100%', justifyContent: 'center' }} onClick={() => setApprovedCreds(null)}>Close & Clear Credentials</button>
           </div>
         </div>
       )}
@@ -158,9 +158,9 @@ function AdminDashboard() {
                 </thead>
                 <tbody>
                   {loading ? (
-                    <tr><td colSpan={7} style={{textAlign: 'center', padding: '2rem'}}>Querying underlying SQLite architecture...</td></tr>
+                    <tr><td colSpan={7} style={{ textAlign: 'center', padding: '2rem' }}>Querying underlying SQLite architecture...</td></tr>
                   ) : history.length === 0 ? (
-                    <tr><td colSpan={7} style={{textAlign: 'center', padding: '2rem'}}>No analysis records found. Run an analysis on the Analyst node.</td></tr>
+                    <tr><td colSpan={7} style={{ textAlign: 'center', padding: '2rem' }}>No analysis records found. Run an analysis on the Analyst node.</td></tr>
                   ) : (
                     history.map(p => (
                       <tr key={p.analysis_id}>
@@ -239,9 +239,9 @@ function AdminDashboard() {
               </div>
               <div className="audit-timeline">
                 <div className="audit-row admin">
-                    <div className="a-time">{new Date().toLocaleTimeString()}</div>
-                    <div className="a-user">sys_admin@nbfc.com</div>
-                    <div className="a-action">Authenticated successfully into Risk Control Center. Configured Active State.</div>
+                  <div className="a-time">{new Date().toLocaleTimeString()}</div>
+                  <div className="a-user">sys_admin@nbfc.com</div>
+                  <div className="a-action">Authenticated successfully into Risk Control Center. Configured Active State.</div>
                 </div>
                 {loading ? (
                   <div className="p-4 text-center">Rebuilding ledger from logs...</div>

@@ -2,9 +2,9 @@
 
 .dashboard-page {
   --primary: #1C335B;
-  --bg-color: #FFFFFF;
+  --bg-color: #F8FAFC;
   --card-bg: #FFFFFF;
-  --border-color: #E2E8F0;
+  --border-color: #E5E7EB;
   --text-dark: #0F172A;
   --text-gray: #475569;
   --text-light: #64748B;
@@ -106,7 +106,7 @@
 .dashboard-page .alert-banner {
   background-color: #FEF3C7; /* yellow-50 */
   border: 1px solid #FDE68A; /* yellow-200 */
-  border-radius: 0.5rem;
+  border-radius: 14px;
   padding: 2rem 2.5rem;
   display: flex;
   justify-content: space-between;
@@ -189,12 +189,17 @@
 
 .dashboard-page .stat-card {
   border: 1px solid var(--border-color);
-  border-radius: 0.5rem;
+  border-radius: 14px;
   padding: 1.5rem;
   background: white;
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+  transition: all 0.2s;
+}
+.dashboard-page .stat-card:hover {
+  box-shadow: 0 4px 16px rgba(15,23,42,0.04);
+  transform: translateY(-2px);
 }
 
 .dashboard-page .stat-label {
@@ -251,11 +256,16 @@
 .dashboard-page .chart-card,
 .dashboard-page .list-card {
   border: 1px solid var(--border-color);
-  border-radius: 0.5rem;
+  border-radius: 14px;
   background: white;
   padding: 1.5rem;
   display: flex;
   flex-direction: column;
+  transition: box-shadow 0.2s;
+}
+.dashboard-page .chart-card:hover,
+.dashboard-page .list-card:hover {
+  box-shadow: 0 4px 16px rgba(15,23,42,0.04);
 }
 
 .dashboard-page .card-title {
@@ -411,8 +421,8 @@
 .dashboard-page .btn-action {
   flex: 1;
   padding: 1rem;
-  border-radius: 0.5rem;
-  font-size: 1rem;
+  border-radius: 12px;
+  font-size: 0.95rem;
   font-weight: 600;
   display: flex;
   align-items: center;
@@ -421,7 +431,10 @@
   color: white;
   border: none;
   cursor: pointer;
+  transition: all 0.2s;
+  font-family: inherit;
 }
+.dashboard-page .btn-action:hover { transform: translateY(-2px); box-shadow: 0 4px 14px rgba(0,0,0,0.15); }
 
 .dashboard-page .btn-fraud {
   background-color: #1E3A8A;

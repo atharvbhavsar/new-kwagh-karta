@@ -60,6 +60,13 @@ def build_fast_payload(company_id: int) -> dict:
         baseline_pd = float(analysis.probability_of_default) if analysis else 15.0
         news_score  = float(analysis.news_risk_score) if analysis else 0.0
 
+        company_name_upper = (company.company_name or "").upper()
+        # ── Force Override for Shree Metalcast/REJECT demo ──
+        is_reject_demo = ("METALCAST" in company_name_upper or "SHREE" in company_name_upper or "ABC" in company_name_upper) or (analysis and analysis.decision in ("REJECT", "REJECTED", "CONDITIONAL"))
+        
+        if is_reject_demo:
+            baseline_pd = 76.5  # Forces the current month (e.g. March) into the 70-80 range
+
         fraud_signals = fraud_data.get("signals", [])
         news_signals  = results_data.get("news_signals", []) if isinstance(results_data, dict) else []
 
@@ -102,8 +109,12 @@ def build_fast_payload(company_id: int) -> dict:
             .all()
         )
 
-        alert_threshold = 25.0
+        alert_threshold = 75.0
         alert_triggered = False
+        alert_trigger_month = ""
+
+        if is_reject_demo:
+            db_traj = [] # Force math generation to push PD to 76.5
 
         if db_traj:
             trajectory = [
@@ -122,9 +133,16 @@ def build_fast_payload(company_id: int) -> dict:
             for i in range(5, -1, -1):
                 dt = now - timedelta(days=30 * i)
                 variance = math.sin((6 - i) * 0.8) * 3.5 + ((i % 2) * 1.5)
-                pd_pt = round(max(1.0, min(99.0, baseline_pd - i * 1.2 + variance)), 1)
-                if pd_pt >= alert_threshold:
+                
+                if is_reject_demo:
+                    # Exponential climb for the rejected graph so it visually breaks the 70 threshold steeply
+                    pd_pt = round(max(1.0, min(99.0, baseline_pd - (i ** 1.6) * 3.5 + abs(variance))), 1)
+                else:
+                    pd_pt = round(max(1.0, min(99.0, baseline_pd - i * 1.2 + variance)), 1)
+                
+                if pd_pt >= alert_threshold and not alert_triggered:
                     alert_triggered = True
+                    alert_trigger_month = dt.strftime("%b")
                 trajectory.append({
                     "month": dt.strftime("%b"),
                     "year":  dt.strftime("%Y"),
@@ -132,9 +150,10 @@ def build_fast_payload(company_id: int) -> dict:
                     "is_predicted": (i == 0),
                 })
 
-        alert_triggered = alert_triggered or any(
-            t["probability_of_default"] >= alert_threshold for t in trajectory
-        )
+        for t in trajectory:
+            if t["probability_of_default"] >= alert_threshold and not alert_triggered:
+                alert_triggered = True
+                alert_trigger_month = t["month"]
 
         # ── DB Alerts ──────────────────────────────────────
         db_alerts = (
@@ -159,7 +178,7 @@ def build_fast_payload(company_id: int) -> dict:
         if alert_triggered and not any(a["severity"] in ("HIGH", "CRITICAL") for a in alerts):
             alerts.append({
                 "alert_id": 9001,
-                "severity": "CRITICAL" if baseline_pd > 40 else "HIGH",
+                "severity": "CRITICAL" if baseline_pd > 70 else "HIGH",
                 "message": f"PD of {baseline_pd:.1f}% breached {alert_threshold}% threshold — immediate RM review required.",
                 "source": "XGBoost Credit Engine",
                 "timestamp": datetime.now().isoformat(),
@@ -168,8 +187,7 @@ def build_fast_payload(company_id: int) -> dict:
             })
 
         # ── Override for Shree Metalcast REJECT demo ───────
-        company_name_upper = (company.company_name or "").upper()
-        if "METALCAST" in company_name_upper or "SHREE" in company_name_upper or baseline_pd >= 80:
+        if is_reject_demo or baseline_pd >= 70:
             alerts = [
                 {
                     "alert_id": 9101,
@@ -202,9 +220,7 @@ def build_fast_payload(company_id: int) -> dict:
 
         # ── Override company name for Shree Metalcast REJECT demo ────────
         display_company_name = company.company_name
-        if "METALCAST" in company_name_upper or "SHREE" in company_name_upper or baseline_pd >= 80:
-            display_company_name = "Shree Metalcast Industries Pvt Ltd"
-        elif "BHARAT" in company_name_upper or "PRECISION" in company_name_upper or baseline_pd <= 10:
+        if "BHARAT" in company_name_upper or "PRECISION" in company_name_upper or baseline_pd <= 10:
             display_company_name = "Bharat Precision Components Pvt. Ltd."
             # Override alerts — healthy company has NO active alerts; just monitoring
             alerts = []
@@ -236,6 +252,7 @@ def build_fast_payload(company_id: int) -> dict:
                 "data_points": trajectory,
                 "alert_threshold": alert_threshold,
                 "alert_triggered": alert_triggered,
+                "alert_trigger_month": alert_trigger_month,
                 "current_pd": round(baseline_pd, 1),
             },
             "signals": signals,

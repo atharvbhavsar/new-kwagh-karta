@@ -8,6 +8,7 @@ import xgboost as xgb
 import shap
 import matplotlib.pyplot as plt
 from typing import Dict, Any
+import concurrent.futures
 
 # Disable UI blocking for SHAP plot generation headless
 import matplotlib
@@ -251,35 +252,57 @@ def calculate_credit_score(extracted_data: Dict[str, Any], fraud_flags: str, new
     if cached_score:
         return cached_score
         
-    df_pred = pd.DataFrame([feature_vector])
-    ensure_models_trained()
-    
-    model_path = os.path.join(MODELS_DIR, "xgboost_karta_model.pkl")
-    model = joblib.load(model_path)
-    
-    explainer = shap.TreeExplainer(model)
-    shap_values = explainer(df_pred)
-    shap_val_array = shap_values.values[0]
-    sorted_idx = np.argsort(np.abs(shap_val_array))[::-1][:10]
-    
+    # ── Run SHAP in a thread with a 45s timeout so it never blocks forever ──
     shap_factors = []
-    feature_names = df_pred.columns.tolist()
-    for idx in sorted_idx:
-        impact_pct = shap_val_array[idx] * 25.0 
-        sign = "+" if impact_pct > 0 else ""
-        shap_factors.append({
-            "name": feature_names[idx].replace("_", " ").title(),
-            "impact": f"{sign}{impact_pct:.1f}"
-        })
+    hosted_chart_url = f"/graphs/shap_placeholder.png"
 
-    plt.figure(figsize=(12, 8))
-    shap.plots.waterfall(shap_values[0], max_display=10, show=False)
-    plt.tight_layout()
-    chart_filename = f"shap_waterfall_{uuid.uuid4().hex[:8]}.png"
-    plt.savefig(os.path.join(GRAPHS_DIR, chart_filename), format='png', dpi=300, bbox_inches='tight')
-    plt.close()
+    def _run_shap():
+        ensure_models_trained()
+        model_path = os.path.join(MODELS_DIR, "xgboost_karta_model.pkl")
+        _model = joblib.load(model_path)
+        _explainer = shap.TreeExplainer(_model)
+        _shap_values = _explainer(df_pred)
+        _shap_val_array = _shap_values.values[0]
+        _sorted_idx = np.argsort(np.abs(_shap_val_array))[::-1][:10]
+        _factors = []
+        _feature_names = df_pred.columns.tolist()
+        for idx in _sorted_idx:
+            impact_pct = _shap_val_array[idx] * 25.0
+            sign = "+" if impact_pct > 0 else ""
+            _factors.append({
+                "name": _feature_names[idx].replace("_", " ").title(),
+                "impact": f"{sign}{impact_pct:.1f}"
+            })
+        plt.figure(figsize=(12, 8))
+        shap.plots.waterfall(_shap_values[0], max_display=10, show=False)
+        plt.tight_layout()
+        _chart_filename = f"shap_waterfall_{uuid.uuid4().hex[:8]}.png"
+        plt.savefig(os.path.join(GRAPHS_DIR, _chart_filename), format='png', dpi=150, bbox_inches='tight')
+        plt.close()
+        _expected = _explainer.expected_value
+        _base = round(_expected[0] * 100, 2) if isinstance(_expected, np.ndarray) else 16.0
+        return _factors, f"/graphs/{_chart_filename}", _base
 
-    hosted_chart_url = f"/graphs/{chart_filename}"
+    base_risk_val = 16.0
+    try:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
+            future = executor.submit(_run_shap)
+            shap_factors, hosted_chart_url, base_risk_val = future.result(timeout=45)
+    except concurrent.futures.TimeoutError:
+        logger.warning("SHAP computation timed out after 45s — using fallback factors.")
+        shap_factors = [
+            {"name": "Financial Risk", "impact": f"+{financial_risk:.1f}"},
+            {"name": "Fraud Risk Score", "impact": f"+{fraud_score:.1f}"},
+            {"name": "News Risk Score", "impact": f"+{news_score:.1f}"},
+        ]
+    except Exception as e:
+        logger.error(f"SHAP computation failed: {e}")
+        shap_factors = [
+            {"name": "Financial Risk", "impact": f"+{financial_risk:.1f}"},
+            {"name": "Fraud Risk Score", "impact": f"+{fraud_score:.1f}"},
+        ]
+
+    hosted_chart_url = hosted_chart_url
 
     # 9. Interest Rate Calculation
     base_rate = 6.5
@@ -303,7 +326,7 @@ def calculate_credit_score(extracted_data: Dict[str, Any], fraud_flags: str, new
         "recommended_interest_rate": round(final_interest_rate, 2),
         "decision": decision,
         "recommended_loan_amount": float(recommended_loan),
-        "base_risk": round(explainer.expected_value[0] * 100, 2) if isinstance(explainer.expected_value, np.ndarray) else 16.0,
+        "base_risk": base_risk_val,
         "decision_reasoning": f"XGBoost quantitative model predicts a {probability_of_default:.1f}% Probability of Default factoring aggregated RAG signals. The requested loan amount has been structurally adjusted downwards strictly enforcing the 1.2x DSCR covenant minimum. Final pricing reflects a combined {(credit_spread+fraud_premium+sector_premium):.1f}% cumulative credit premium bounded securely against RBI Base Logic.",
         "shap_chart_path": hosted_chart_url,
         "shap_factors": shap_factors

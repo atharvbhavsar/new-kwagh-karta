@@ -1,47 +1,55 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
+
 .karta-sidebar {
   width: 260px;
-  background: #ffffff;
-  border-right: 1px solid #e2e8f0;
+  background: #FFFFFF;
+  border-right: 1px solid #E5E7EB;
   display: flex;
   flex-direction: column;
   height: 100vh;
   position: sticky;
   top: 0;
   z-index: 100;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
 .ks-brand {
-  padding: 1.5rem;
+  padding: 1.5rem 1.25rem;
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  border-bottom: 1px solid #f1f5f9;
+  border-bottom: 1px solid #F1F5F9;
 }
 .ks-logo {
-  color: #1C335B;
+  width: 36px; height: 36px;
+  background: linear-gradient(135deg, #1C335B 0%, #2563EB 100%);
+  border-radius: 10px;
   display: flex;
   align-items: center;
+  justify-content: center;
+  color: white;
+  box-shadow: 0 2px 8px rgba(28,51,91,0.2);
 }
 .ks-title {
   font-weight: 800;
-  font-size: 1rem;
-  color: #0f172a;
-  letter-spacing: -0.01em;
+  font-size: 1.05rem;
+  color: #0F172A;
+  letter-spacing: -0.02em;
 }
 .ks-role {
-  font-size: 0.7rem;
-  color: #64748b;
+  font-size: 0.65rem;
+  color: #94A3B8;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.08em;
   font-weight: 600;
-  margin-top: 1px;
+  margin-top: 2px;
 }
 
 .ks-nav {
-  padding: 1.5rem 1rem;
+  padding: 1rem 0.75rem;
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
+  gap: 2px;
   flex: 1;
   overflow-y: auto;
 }
@@ -50,37 +58,53 @@
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.75rem 1rem;
+  padding: 0.7rem 0.875rem;
   text-decoration: none;
-  color: #475569;
-  font-size: 0.9rem;
+  color: #64748B;
+  font-size: 0.875rem;
   font-weight: 500;
-  border-radius: 8px;
-  transition: all 0.15s;
+  border-radius: 10px;
+  transition: all 0.15s ease;
+  position: relative;
 }
 .ks-link:hover {
-  background: #f8fafc;
-  color: #1e293b;
+  background: #F8FAFC;
+  color: #334155;
 }
 .ks-link.active {
-  background: #f0f4ff;
+  background: linear-gradient(135deg, #EEF2FF, #E0E7FF);
   color: #1C335B;
   font-weight: 600;
+  box-shadow: 0 1px 2px rgba(28,51,91,0.06);
+}
+.ks-link.active::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 50%;
+  transform: translateY(-50%);
+  width: 3px; height: 20px;
+  background: #1C335B;
+  border-radius: 0 3px 3px 0;
 }
 
 .ks-footer {
-  padding: 1.25rem 1rem;
-  border-top: 1px solid #f1f5f9;
+  padding: 1rem 0.75rem;
+  border-top: 1px solid #F1F5F9;
 }
 .ks-user {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   font-weight: 600;
-  color: #64748b;
-  margin-bottom: 1rem;
-  padding: 0 0.5rem;
+  color: #94A3B8;
+  margin-bottom: 0.75rem;
+  padding: 0.4rem 0.875rem;
+  background: #F8FAFC;
+  border-radius: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .ks-logout {
   width: 100%;
@@ -89,15 +113,18 @@
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  background: #fef2f2;
-  color: #dc2626;
-  border: 1px solid #fecaca;
-  border-radius: 8px;
-  font-size: 0.85rem;
+  background: #FFF;
+  color: #64748B;
+  border: 1px solid #E2E8F0;
+  border-radius: 10px;
+  font-size: 0.82rem;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.15s;
+  transition: all 0.15s;
+  font-family: inherit;
 }
 .ks-logout:hover {
-  background: #fee2e2;
+  background: #FEF2F2;
+  color: #DC2626;
+  border-color: #FECACA;
 }

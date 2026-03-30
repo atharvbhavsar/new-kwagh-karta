@@ -42,7 +42,7 @@ def load_demo_data(db: Session):
 
     # Create Company Record
     company = Company(
-        company_name="ABC Manufacturing Ltd",
+        company_name="Shree Metalcast Industries Pvt. Ltd",
         cin_number="U28990MH2015PTC123456",
         gstin_number="27AAAPZ1234F1Z5",
         pan_number="AAAPZ1234F",
